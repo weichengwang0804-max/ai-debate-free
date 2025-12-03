@@ -1,0 +1,8 @@
+services:
+  - type: web
+    name: ai-debate-free
+    env: node
+    buildCommand: ""
+    startCommand: node server.js
+    repo: https://github.com/YOUR_GITHUB/ai-debate-free.git  # 後面會推上去
+    plan: free  # 明確指名免費層

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <title>AI 互噴群 ‑ 零成本版</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+  <style>
+    body { font-family: sans-serif; margin: 0; padding: 1rem; background: #f7f7f7; }
+    h2 { margin-top: 0; }
+    .bot { margin: 8px 0; padding: 8px; background: #fff; border-radius: 6px; }
+    .cursor { display: inline-block; background: #000; color: #fff; width: 10px; height: 18px; animation: blink 1s infinite; }
+    @keyframes blink { 50% { opacity: 0; } }
+    textarea { width: 70%; height: 60px; }
+    button { vertical-align: top; height: 60px; margin-left: 6px; }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <h2>主題：{{ topic }}</h2>
+    <button @click="addBot">+ 新增 AI 角色</button>
+    <div v-for="(b,idx) in bots" :key="idx" class="bot">
+      <b>{{ b.name }}</b>：
+      <span v-html="b.last"></span>
+      <span class="cursor" v-if="b.typing"></span>
+    </div>
+    <hr>
+    <textarea v-model="humanInput" placeholder="插句話…"></textarea>
+    <button @click="humanSpeak">送出</button>
+  </div>
+
+  <script>
+    const { createApp, reactive, ref } = Vue;
+    createApp({
+      setup() {
+        const topic = ref('如何讓 30 人小團隊保持高效遠距協作？');
+        const bots = reactive([]);
+        const humanInput = ref('');
+        let history = [{ role: 'user', content: topic.value }];
+
+        const addBot = () => {
+          const name = prompt('AI 角色名稱：') || '路人甲';
+          const char = prompt('性格／專長描述：') || '愛吐槽的產品經理';
+          bots.push({ name, char, last: '思考中…', typing: true });
+          speak(name, char, history, bots.length - 1);
+        };
+
+        const speak = async (name, char, hist, idx) => {
+          const res = await fetch('/debate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ messages: hist, character: `${name}，${char}` })
+          });
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = '';
+          bots[idx].last = '';
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split('\n');
+            buffer = lines.pop();
+            for (const l of lines) {
+              if (l.startsWith('data: ')) {
+                const chunk = l.slice(6);
+                if (chunk === '[DONE]') { bots[idx].typing = false; return; }
+                try { bots[idx].last += JSON.parse(chunk).choices[0].delta.content || ''; } catch {}
+              }
+            }
+          }
+        };
+
+        const humanSpeak = () => {
+          if (!humanInput.value.trim()) return;
+          history.push({ role: 'user', content: humanInput.value });
+          humanInput.value = '';
+          bots.forEach((b, i) => { b.typing = true; b.last = '思考中…'; speak(b.name, b.char, history, i); });
+        };
+
+        return { topic, bots, addBot, humanInput, humanSpeak };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>
